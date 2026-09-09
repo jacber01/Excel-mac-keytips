@@ -35,7 +35,10 @@ local CONTEXTS = {
     {name="insert",  map=LETTER_MAPS.INSERT,  minButtons=4},
     {name="delete",  map=LETTER_MAPS.DELETE,  minButtons=5},
     {name="merge",   map=LETTER_MAPS.MERGE,   minButtons=4},
-    {name="paste",   map=LETTER_MAPS.PASTE,   minButtons=1},
+    -- The real gallery exposes 18 AXMenuButtons; at 1 the ribbon Paste/Copy group (2)
+    -- and the Styles group (3, via "Conditional Formatting") false-positive whenever
+    -- the gallery is not open.
+    {name="paste",   map=LETTER_MAPS.PASTE,   minButtons=8},
     {name="copy",    map=LETTER_MAPS.COPY,    minButtons=1},
     {name="group",   map=LETTER_MAPS.GROUP,   minButtons=1},
     {name="ungroup", map=LETTER_MAPS.UNGROUP, minButtons=1},
@@ -128,16 +131,37 @@ local function labelOf(el)
         or (type(safeAttr(el, "AXValue"))=="string" and safeAttr(el, "AXValue")) or ""
 end
 
-local function labelMatches(letterMap, letter, lbl)
+-- Excel suffixes some menu labels with an ellipsis ("Paste Link...") and pads others.
+local function normLabel(s)
+    if not s then return "" end
+    s = s:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    s = s:gsub("%.%.%.$", ""):gsub("…$", "")
+    return (s:gsub("%s+$", ""))
+end
+
+-- An exact label match must outrank a coincidental substring hit, otherwise a generic
+-- pattern ("Formatting") steals the row belonging to a longer label ("Keep Source
+-- Formatting"). Among equals the longer pattern wins, being the more specific one.
+local EXACT_BONUS, SUBSTR_BONUS = 1000, 100
+
+local function matchScore(letterMap, letter, lbl)
     local pats = letterMap[letter]
-    if not pats or not lbl or lbl=="" then return false end
+    if not pats or not lbl or lbl=="" then return nil end
     if (letterMap==LETTER_MAPS.INSERT or letterMap==LETTER_MAPS.DELETE) and letter=="S" then
         local lowerLbl = lbl:lower()
-        if lowerLbl:find("columns",1,true) or lowerLbl:find("rows",1,true) then return false end
+        if lowerLbl:find("columns",1,true) or lowerLbl:find("rows",1,true) then return nil end
     end
-    local lower = lbl:lower()
-    for _, pat in ipairs(pats) do if lower:find(pat:lower(),1,true) then return true end end
-    return false
+    local norm, best = normLabel(lbl), nil
+    for _, pat in ipairs(pats) do
+        local np = normLabel(pat)
+        if np ~= "" then
+            local score
+            if norm == np then score = EXACT_BONUS + #np
+            elseif norm:find(np, 1, true) then score = SUBSTR_BONUS + #np end
+            if score and (not best or score > best) then best = score end
+        end
+    end
+    return best
 end
 
 local function anyLabelMatches(letterMap, lbl)
@@ -192,24 +216,114 @@ end
 
 local function collectItemsOptimized(container, letterMap)
     if not container then return {} end
-    local found = {}
+
+    -- Flatten the candidate buttons first, in traversal order.
+    local els = {}
     local function traverse(el, depth)
         if depth>4 then return end
         if safeAttr(el,"AXRole")=="AXMenuButton" then
             local lbl = labelOf(el); local f = getFrame(el)
-            if f and visibleOnScreen(f) and lbl~="" then
-                for letter,_ in pairs(letterMap) do
-                    if not found[letter] and labelMatches(letterMap, letter, lbl) then
-                        found[letter] = {el=el, frame=f, label=lbl}; break
-                    end
-                end
+            -- Excel renders gallery section headers ("Paste", "Paste Values",
+            -- "Other Paste Options") as AXMenuButtons that accept AXPress but do
+            -- nothing. Drop them when Excel marks them disabled.
+            if f and visibleOnScreen(f) and lbl~="" and safeAttr(el,"AXEnabled") ~= false then
+                table.insert(els, {el=el, frame=f, label=lbl, idx=#els+1,
+                                   enabled=(safeAttr(el,"AXEnabled") == true)})
             end
         end
         local kids = safeAttr(el,"AXChildren")
         if kids then for _, ch in ipairs(kids) do traverse(ch, depth+1) end end
     end
     traverse(container, 0)
+
+    -- Sorted, so assignment no longer depends on undefined pairs() ordering.
+    local letters = {}
+    for letter,_ in pairs(letterMap) do table.insert(letters, letter) end
+    table.sort(letters)
+
+    -- Score every letter/element pair, then assign globally best-first: one letter per
+    -- element and one element per letter, exact matches claimed before substrings.
+    local cands = {}
+    for _, letter in ipairs(letters) do
+        for _, item in ipairs(els) do
+            local score = matchScore(letterMap, letter, item.label)
+            if score then table.insert(cands, {letter=letter, item=item, score=score}) end
+        end
+    end
+    table.sort(cands, function(a,b)
+        if a.score ~= b.score then return a.score > b.score end
+        -- Identical label matched twice: it's a section header duplicating its own
+        -- item's text. Headers report AXEnabled=nil while real rows report true, and
+        -- the header always renders directly above its item, so prefer an enabled row
+        -- and then the lower one.
+        if a.item.enabled ~= b.item.enabled then return a.item.enabled end
+        if a.item.frame.y ~= b.item.frame.y then return a.item.frame.y > b.item.frame.y end
+        if a.letter ~= b.letter then return a.letter < b.letter end
+        return a.item.idx < b.item.idx
+    end)
+
+    local found, usedEl = {}, {}
+    for _, c in ipairs(cands) do
+        if not found[c.letter] and not usedEl[c.item] then
+            found[c.letter] = {el=c.item.el, frame=c.item.frame, label=c.item.label}
+            usedEl[c.item] = true
+        end
+    end
     return found
+end
+
+-- Focus Restoration
+-- Excel parks keyboard focus on a ribbon button whenever its native KeyTip mode is
+-- abandoned instead of completed. Completing an action (AXPress) releases it by
+-- itself; Escape does not, and neither does a second Escape (measured: focus stayed
+-- on AXMenuButton "Font Colour" inside AXTabGroup "ribbon"), which strands the user
+-- with no keyboard route back to the grid. Hand focus back explicitly.
+local function isRibbonFocused()
+    local root = updateRootCache(); if not root then return false end
+    local f = safeAttr(root, "AXFocusedUIElement"); if not f then return false end
+    local cur, hops = f, 0
+    while cur and hops < 12 do
+        local role, lbl = safeAttr(cur, "AXRole"), labelOf(cur)
+        if role=="AXTabGroup" and lbl:lower():find("ribbon",1,true) then return true end
+        if role=="AXScrollArea" and lbl:find("Tab Commands",1,true) then return true end
+        cur = safeAttr(cur, "AXParent"); hops = hops + 1
+    end
+    return false
+end
+
+local function findContentArea()
+    local root = updateRootCache(); if not root then return nil end
+    local queue, processed = {root}, 0
+    while #queue>0 and processed<400 do
+        processed = processed + 1
+        local el = table.remove(queue,1)
+        if safeAttr(el,"AXRole")=="AXLayoutArea" and labelOf(el):find("Content Area",1,true) then
+            return el
+        end
+        local kids = safeAttr(el,"AXChildren")
+        if kids then for _, ch in ipairs(kids) do table.insert(queue,ch) end end
+    end
+    return nil
+end
+
+local function returnFocusToGrid()
+    if not isExcelFrontmost() then return end
+    -- No-op unless focus is actually stranded, so this never fights a deliberate
+    -- click on a ribbon control.
+    if not isRibbonFocused() then return end
+
+    local ca = findContentArea()
+    if ca then pcall(function() ca:setAttributeValue("AXFocused", true) end) end
+    if not isRibbonFocused() then return end
+
+    -- Fallback: a system-level Escape behaves differently from an app-targeted one.
+    eventtap.keyStroke({}, "escape", 0)
+end
+
+-- Excel processes the forwarded Escape asynchronously; setting focus in the same
+-- run-loop pass just gets undone when Excel re-parks focus on the ribbon.
+local function scheduleFocusReturn()
+    timer.doAfter(0.08, returnFocusToGrid)
 end
 
 -- Overlay Rendering
@@ -299,13 +413,13 @@ local function activateKeytips(request)
     state.tap = eventtap.new({eventtap.event.types.keyDown}, function(ev)
         if hardStopped or not state.active then return false end
         if ev:getKeyCode()==keycodes.map.escape then
-            clearTips(); cancelScanWindow(); return false
+            clearTips(); cancelScanWindow(); scheduleFocusReturn(); return false
         end
 
         local kc = ev:getKeyCode()
         local allowNav = (
             kc == keycodes.map["return"] or
-            kc == keycodes.map.enter or
+            kc == keycodes.map.padenter or
             kc == keycodes.map.tab or
             kc == keycodes.map.left or kc == keycodes.map.right or
             kc == keycodes.map.up   or kc == keycodes.map.down or
@@ -346,7 +460,7 @@ end
 local function handleKeyDown(ev)
     if hardStopped or not masterEnabled or not isExcelFrontmost() then return false end
     local keyCode = ev:getKeyCode()
-    if keyCode==keycodes.map.escape then cancelScanWindow(); return false end
+    if keyCode==keycodes.map.escape then cancelScanWindow(); scheduleFocusReturn(); return false end
 
     local flags = ev:getFlags()
     if flags and (flags.alt or flags.altgr) then
