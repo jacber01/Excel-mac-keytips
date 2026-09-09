@@ -131,12 +131,43 @@ local function labelOf(el)
         or (type(safeAttr(el, "AXValue"))=="string" and safeAttr(el, "AXValue")) or ""
 end
 
+-- Excel's display language, not the keyboard layout, decides the labels it reports,
+-- while the maps above are written in en-US. Canonicalising both the label and the
+-- pattern to one spelling makes matching work in either direction, so an en-GB Excel
+-- ("Merge & Centre", "Font Colour") still matches an en-US map. Extend as needed.
+local SPELLING_VARIANTS = {
+    centre="center", centres="centers", centred="centered",
+    colour="color", colours="colors", coloured="colored",
+    grey="gray", anticlockwise="counterclockwise",
+    customise="customize", customised="customized",
+    organise="organize", organised="organized",
+    summarise="summarize", analyse="analyze", normalise="normalize",
+    initialise="initialize", capitalise="capitalize", optimise="optimize",
+    maximise="maximize", minimise="minimize", personalise="personalize",
+    recognise="recognize", finalise="finalize",
+    cancelled="canceled", labelled="labeled", modelling="modeling",
+    favourite="favorite", favourites="favorites", behaviour="behavior",
+    neighbour="neighbor", labour="labor",
+    licence="license", defence="defense",
+    catalogue="catalog", dialogue="dialog", programme="program",
+}
+
 -- Excel suffixes some menu labels with an ellipsis ("Paste Link...") and pads others.
+-- Memoised because collectItemsOptimized normalises every label/pattern pair.
+local normCache = {}
 local function normLabel(s)
     if not s then return "" end
-    s = s:lower():gsub("^%s+", ""):gsub("%s+$", "")
-    s = s:gsub("%.%.%.$", ""):gsub("…$", "")
-    return (s:gsub("%s+$", ""))
+    local cached = normCache[s]
+    if cached then return cached end
+    local out = s:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    out = out:gsub("%.%.%.$", ""):gsub("…$", "")
+    out = out:gsub("%s+$", "")
+    -- Whole-word only, so a variant never fires inside a longer word.
+    for gb, us in pairs(SPELLING_VARIANTS) do
+        out = out:gsub("%f[%a]"..gb.."%f[%A]", us)
+    end
+    normCache[s] = out
+    return out
 end
 
 -- An exact label match must outrank a coincidental substring hit, otherwise a generic
