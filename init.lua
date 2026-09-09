@@ -14,7 +14,7 @@ local LETTER_MAPS = {
     INSERT  = {I={"Insert Cells"},R={"Insert Sheet Rows"},C={"Insert Sheet Columns"},S={"Insert Sheet"}},
     DELETE  = {D={"Delete Cells"},R={"Delete Sheet Rows"},C={"Delete Sheet Columns"},T={"Delete Table Rows"},L={"Delete Table Columns"},S={"Delete Sheet"}},
     MERGE   = {C={"Center"},A={"Merge Across"},M={"Merge Cells"},U={"Unmerge Cells"}},
-    PASTE   = {K={"Keep Source Formatting"},M={"Match Destination Formatting"}, T={"Keep Text Only"}, S={"Paste Special"}},
+    PASTE   = {A={"Paste"},F={"Formulas"},N={"Formulas & Number Formatting"},S={"Keep Source Formatting"},B={"No Borders"},W={"Keep Source Column Widths"},T={"Transpose"},V={"Paste Values"},U={"Values & Number Formatting"},O={"Values & Source Formatting"},R={"Formatting"},L={"Paste Link"},P={"Paste as Picture"},I={"Linked Picture"},E={"Paste Special"}},
     COPY    = {C={"Copy"},P={"Copy as Picture"}},
     GROUP   = {G={"Group"}},
     UNGROUP = {U={"Ungroup"}},
