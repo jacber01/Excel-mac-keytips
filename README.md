@@ -6,7 +6,7 @@ This project brings Windows-style **KeyTips** to Microsoft Excel on macOS using 
 It overlays clean visual labels for the **Borders**, **Format**, **Freeze**, **Insert** and **Delete** dropdown menus and allows activating options directly from the keyboard.
 
 ## Features
-- Custom visual KeyTips for Excel menus (`Borders`, `Format`, `Freeze`,`Insert`, `Delete` & `More...`).
+- Custom visual KeyTips for Excel menus (`Borders`, `Format`, `Freeze`,`Insert`, `Delete`, `Paste` & `More...`).
 - Matches native KeyTips appearance (dark gray pill, white text).
 - Automatically appears when menus are opened through the native keytips (`Option→H→B`, `Option→H→O`.
 - Efficient and lightweight, safe to keep running in the background.
@@ -24,6 +24,17 @@ It overlays clean visual labels for the **Borders**, **Format**, **Freeze**, **I
    - `Option→W→F` → Freeze (with custom KeyTips)
    - `Option→H→I` → Insert (with custom KeyTips)
    - `Option→H→D` → Delete (with custom KeyTips)
+   - `Option→H→V` → Paste Options (with custom KeyTips)
+
+### Paste Options letters
+The full Paste gallery is covered, using the Windows KeyTip letters where they apply:
+
+| | | | |
+|---|---|---|---|
+| `A` Paste | `F` Formulas | `N` Formulas & Number Formatting | `S` Keep Source Formatting |
+| `B` No Borders | `W` Keep Source Column Widths | `T` Transpose | `V` Paste Values |
+| `U` Values & Number Formatting | `O` Values & Source Formatting | `R` Formatting | `L` Paste Link |
+| `P` Paste as Picture | `I` Linked Picture | `E` Paste Special | |
 
 ## Notes
 - Designed for Microsoft Excel 365/2024 on macOS in Dark Mode.
