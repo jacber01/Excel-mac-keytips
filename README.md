@@ -1,6 +1,6 @@
 # Excel Mac KeyTips (Hammerspoon)
 
-> Update: there is now a native macOS app version: [ExcelKeyTips](https://github.com/ClankerFarm/ExcelKeyTips). No Hammerspoon needed: download the DMG, drag it to Applications, and it updates itself with one click. It is extremely vibe coded though, I simply posted my old script into claude and asked it to make a native mac app out of it. For this reason, my script will stay here for reference, if anyone else wish to replicate this. 
+> Update: there is now a native macOS app version: [ExcelKeyTips](https://github.com/ClankerFarm/ExcelKeyTips). No Hammerspoon needed, just download the DMG, drag it to Applications, and it updates itself with one click. It is extremely vibecoded though, I simply posted my old script into claude and asked it to make a native mac app out of it. For this reason, my script will stay here for reference (in case anyone else wish to replicate this). 
 
 This project brings Windows-style **KeyTips** to Microsoft Excel on macOS using [Hammerspoon](https://www.hammerspoon.org/).  
 It overlays clean visual labels for the **Borders**, **Format**, **Freeze**, **Insert** and **Delete** dropdown menus and allows activating options directly from the keyboard.
